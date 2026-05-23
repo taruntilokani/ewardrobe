@@ -1,0 +1,260 @@
+name: ewardrobe
+
+x-backend-service: &backend-service
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  env_file:
+    - .env
+  restart: unless-stopped
+  networks:
+    - private
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    keycloak:
+      condition: service_started
+    minio:
+      condition: service_healthy
+
+services:
+  api-gateway:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - user-service
+      - wardrobe-service
+      - recommendation-service
+      - image-processing-service
+      - social-service
+      - marketplace-service
+      - donation-service
+      - notification-service
+      - analytics-service
+    networks:
+      - public
+      - private
+
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ewardrobe}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ewardrobe}
+      POSTGRES_DB: ${POSTGRES_DB:-ewardrobe}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - private
+
+  redis:
+    image: ${REDIS_IMAGE:-redis:7-alpine}
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - private
+
+  minio:
+    image: ${MINIO_IMAGE:-minio/minio:RELEASE.2024-07-16T23-46-41Z}
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - private
+
+  createbuckets:
+    image: ${MINIO_MC_IMAGE:-minio/mc:RELEASE.2024-07-11T18-01-28Z}
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}" &&
+        mc mb -p local/wardrobe-images || true
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+    networks:
+      - private
+
+  keycloak:
+    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:25.0.4}
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: ${POSTGRES_USER:-ewardrobe}
+      KC_DB_PASSWORD: ${POSTGRES_PASSWORD:-ewardrobe}
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ./infra/keycloak/ewardrobe-realm.json:/opt/keycloak/data/import/ewardrobe-realm.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - private
+
+  user-service:
+    <<: *backend-service
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        SERVICE_MODULE: user_service
+
+  wardrobe-service:
+    <<: *backend-service
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        SERVICE_MODULE: wardrobe_service
+
+  recommendation-service:
+    <<: *backend-service
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        SERVICE_MODULE: recommendation_service
+
+  image-processing-service:
+    <<: *backend-service
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        SERVICE_MODULE: image_processing_service
+
+  social-service:
+    <<: *backend-service
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        SERVICE_MODULE: social_service
+
+  marketplace-service:
+    <<: *backend-service
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        SERVICE_MODULE: marketplace_service
+
+  donation-service:
+    <<: *backend-service
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        SERVICE_MODULE: donation_service
+
+  notification-service:
+    <<: *backend-service
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        SERVICE_MODULE: notification_service
+
+  analytics-service:
+    <<: *backend-service
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        SERVICE_MODULE: analytics_service
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    profiles: ["observability"]
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - private
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3001:3000"
+    networks:
+      - private
+
+  loki:
+    image: grafana/loki:2.9.8
+    profiles: ["observability"]
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - ./infra/loki/local-config.yaml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+    networks:
+      - private
+
+  tempo:
+    image: grafana/tempo:2.4.1
+    profiles: ["observability"]
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./infra/tempo/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/tmp/tempo
+    networks:
+      - private
+
+networks:
+  public:
+  private:
+    internal: true
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+  tempo-data:
+

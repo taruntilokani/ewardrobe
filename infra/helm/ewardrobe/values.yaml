@@ -1,0 +1,59 @@
+namespace: ewardrobe
+
+image:
+  repository: ghcr.io/your-org/ewardrobe-backend
+  tag: latest
+  pullPolicy: IfNotPresent
+
+replicaCount: 2
+
+config:
+  EWARDROBE_ENVIRONMENT: staging
+  EWARDROBE_AUTH_MODE: keycloak
+  EWARDROBE_KEYCLOAK_REALM_URL: http://keycloak:8080/realms/ewardrobe
+  EWARDROBE_KEYCLOAK_AUDIENCE: ewardrobe-api
+  EWARDROBE_REDIS_URL: redis://redis:6379/0
+  EWARDROBE_MINIO_ENDPOINT: http://minio:9000
+  EWARDROBE_MINIO_BUCKET: wardrobe-images
+
+secrets:
+  EWARDROBE_DATABASE_URL: postgresql+asyncpg://ewardrobe:replace-me@postgres:5432/ewardrobe
+  EWARDROBE_DEV_JWT_SECRET: replace-me-with-at-least-16-characters
+
+services:
+  - name: user-service
+    module: user_service
+    route: users
+  - name: wardrobe-service
+    module: wardrobe_service
+    route: wardrobe
+  - name: recommendation-service
+    module: recommendation_service
+    route: recommendations
+  - name: image-processing-service
+    module: image_processing_service
+    route: images
+  - name: social-service
+    module: social_service
+    route: social
+  - name: marketplace-service
+    module: marketplace_service
+    route: marketplace
+  - name: donation-service
+    module: donation_service
+    route: donations
+  - name: notification-service
+    module: notification_service
+    route: notifications
+  - name: analytics-service
+    module: analytics_service
+    route: analytics
+
+gateway:
+  image: nginx:1.27-alpine
+  serviceType: ClusterIP
+  ingress:
+    enabled: false
+    className: nginx
+    host: api.ewardrobe.local
+

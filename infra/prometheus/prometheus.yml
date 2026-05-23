@@ -1,0 +1,22 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: api-gateway
+    static_configs:
+      - targets: ["api-gateway:80"]
+
+  - job_name: backend-services
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - user-service:8000
+          - wardrobe-service:8000
+          - recommendation-service:8000
+          - image-processing-service:8000
+          - social-service:8000
+          - marketplace-service:8000
+          - donation-service:8000
+          - notification-service:8000
+          - analytics-service:8000
+

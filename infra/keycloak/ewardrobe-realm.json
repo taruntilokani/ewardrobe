@@ -1,0 +1,73 @@
+{
+  "realm": "ewardrobe",
+  "enabled": true,
+  "roles": {
+    "realm": [
+      { "name": "super_admin" },
+      { "name": "admin" },
+      { "name": "user" },
+      { "name": "moderator" },
+      { "name": "marketplace_seller" },
+      { "name": "ngo_partner" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "ewardrobe-api",
+      "enabled": true,
+      "publicClient": false,
+      "bearerOnly": true,
+      "protocol": "openid-connect"
+    },
+    {
+      "clientId": "ewardrobe-mobile",
+      "enabled": true,
+      "publicClient": true,
+      "redirectUris": [
+        "ewardrobe://auth/callback",
+        "http://localhost/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "demo",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "demo@example.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo1234",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ]
+    },
+    {
+      "username": "admin",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "admin@example.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "admin1234",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin"
+      ]
+    }
+  ]
+}
+

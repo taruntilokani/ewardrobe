@@ -1,0 +1,98 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-service
+  namespace: ewardrobe
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: user-service
+  template:
+    metadata:
+      labels:
+        app: user-service
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/your-org/ewardrobe-backend:latest
+          envFrom:
+            - configMapRef:
+                name: ewardrobe-config
+            - secretRef:
+                name: ewardrobe-secrets
+          env:
+            - name: SERVICE_MODULE
+              value: user_service
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: user-service
+  namespace: ewardrobe
+spec:
+  selector:
+    app: user-service
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wardrobe-service
+  namespace: ewardrobe
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: wardrobe-service
+  template:
+    metadata:
+      labels:
+        app: wardrobe-service
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/your-org/ewardrobe-backend:latest
+          envFrom:
+            - configMapRef:
+                name: ewardrobe-config
+            - secretRef:
+                name: ewardrobe-secrets
+          env:
+            - name: SERVICE_MODULE
+              value: wardrobe_service
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wardrobe-service
+  namespace: ewardrobe
+spec:
+  selector:
+    app: wardrobe-service
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+

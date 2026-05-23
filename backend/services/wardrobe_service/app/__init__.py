@@ -1,0 +1,2 @@
+"""Wardrobe service application."""
+
